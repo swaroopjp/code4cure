@@ -1,0 +1,138 @@
+#include <WiFi.h>
+#include <WebServer.h>
+#include <Wire.h>
+#include <LiquidCrystal_I2C.h>
+#include <ESP32Servo.h>
+
+// ---- WIFI CONFIG ----
+const char* ssid     = "M35";
+const char* password = "cxsu7526";
+
+// ---- SERVER + HARDWARE ----
+WebServer server(80);
+LiquidCrystal_I2C lcd(0x27, 16, 2);
+Servo myServo;
+
+#define SERVO_PIN  13
+#define BUZZER_PIN  4
+
+bool shouldDispense = false;
+
+// ---- CORS helper ----
+void sendCORS() {
+  server.sendHeader("Access-Control-Allow-Origin", "*");
+  server.sendHeader("Access-Control-Allow-Methods", "GET,POST,OPTIONS");
+  server.sendHeader("Access-Control-Allow-Headers", "Content-Type");
+}
+
+// ---- API: TRIGGER ----
+void handleTrigger() {
+  sendCORS();
+  shouldDispense = true;
+  server.send(200, "application/json", "{\"status\":\"ok\",\"action\":\"dispense\"}");
+}
+
+// ---- API: STATUS ----
+void handleStatus() {
+  sendCORS();
+  server.send(200, "application/json", "{\"device\":\"ESP32-MedDispenser\",\"online\":true}");
+}
+
+void handleOptions() {
+  sendCORS();
+  server.send(204);
+}
+
+// ---- BUZZER ----
+void buzzAlert() {
+  for (int i = 0; i < 5; i++) {
+    digitalWrite(BUZZER_PIN, HIGH);
+    delay(400);
+    digitalWrite(BUZZER_PIN, LOW);
+    delay(300);
+  }
+}
+
+// ---- SERVO ----
+void servoDispense() {
+  for (int pos = 0; pos <= 90; pos += 3) {
+    myServo.write(pos);
+    delay(15);
+  }
+  delay(1000);
+  for (int pos = 90; pos >= 0; pos -= 3) {
+    myServo.write(pos);
+    delay(15);
+  }
+}
+
+// ---- SETUP ----
+void setup() {
+  Serial.begin(115200);
+
+  pinMode(BUZZER_PIN, OUTPUT);
+  digitalWrite(BUZZER_PIN, LOW);
+
+  lcd.init();
+  lcd.backlight();
+  lcd.setCursor(0, 0);
+  lcd.print(" MedRemind v2  ");
+  lcd.setCursor(0, 1);
+  lcd.print(" Connecting... ");
+
+  myServo.attach(SERVO_PIN);
+  myServo.write(0);
+
+  // ---- WIFI CONNECT (ONLY ONCE) ----
+  WiFi.begin(ssid, password);
+
+  Serial.print("Connecting");
+
+  while (WiFi.status() != WL_CONNECTED) {
+    delay(500);
+    Serial.print(".");
+  }
+
+  Serial.println("\nWiFi Connected!");
+  Serial.print("IP Address: ");
+  Serial.println(WiFi.localIP());
+
+  lcd.clear();
+  lcd.setCursor(0, 0);
+  lcd.print("IP:");
+  lcd.setCursor(0, 1);
+  lcd.print(WiFi.localIP());
+
+  // ---- SERVER ROUTES ----
+  server.on("/trigger", HTTP_GET, handleTrigger);
+  server.on("/trigger", HTTP_OPTIONS, handleOptions);
+  server.on("/status", HTTP_GET, handleStatus);
+
+  server.begin();
+  Serial.println("HTTP server started");
+}
+
+// ---- LOOP ----
+void loop() {
+  server.handleClient();
+
+  if (shouldDispense) {
+    shouldDispense = false;
+
+    lcd.clear();
+    lcd.setCursor(0, 0);
+    lcd.print(" TAKE MEDICINE ");
+
+    buzzAlert();
+    servoDispense();
+
+    lcd.clear();
+    lcd.setCursor(0, 0);
+    lcd.print(" Dose done ");
+    lcd.setCursor(0, 1);
+    lcd.print(" Take care ");
+
+    delay(3000);
+    lcd.clear();
+  }
+}

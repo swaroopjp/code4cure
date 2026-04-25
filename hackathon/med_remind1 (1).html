@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>MedRemind</title>
+
+<style>
+body {
+  font-family: Arial;
+  background: #0a1628;
+  color: white;
+  text-align: center;
+  padding: 20px;
+}
+
+.container {
+  max-width: 400px;
+  margin: auto;
+}
+
+.card {
+  background: #1a2a40;
+  padding: 20px;
+  margin-top: 20px;
+  border-radius: 12px;
+}
+
+input, button {
+  width: 100%;
+  padding: 10px;
+  margin-top: 10px;
+  border-radius: 6px;
+  border: none;
+}
+
+button {
+  background: #1D9E75;
+  color: white;
+  cursor: pointer;
+}
+
+button:hover {
+  background: #0F6E56;
+}
+
+.status {
+  margin-top: 20px;
+  font-size: 14px;
+  color: #9FE1CB;
+}
+</style>
+
+</head>
+
+<body>
+
+<div class="container">
+  <h1>💊 MedRemind</h1>
+  <h2 id="clock">--:--:--</h2>
+
+  <div class="card">
+    <h3>Set Alarm</h3>
+    <input type="time" id="alarmTime">
+    <input type="text" id="medicine" placeholder="Medicine name">
+    <button onclick="setAlarm()">Set Alarm</button>
+  </div>
+
+  <div class="status" id="status">No alarm set</div>
+</div>
+
+<script>
+const ESP32_IP = "http://192.168.4.1";
+
+let alarmTime = null;
+let triggered = false;
+
+function updateClock(){
+  const now = new Date();
+  document.getElementById("clock").innerText =
+    now.toLocaleTimeString();
+}
+setInterval(updateClock, 1000);
+
+function setAlarm(){
+  alarmTime = document.getElementById("alarmTime").value;
+  triggered = false;
+
+  document.getElementById("status").innerText =
+    "Alarm set for " + alarmTime;
+}
+
+function triggerESP32(){
+  fetch(ESP32_IP + "/buzzer")
+    .then(() => console.log("Buzzer triggered"))
+    .catch(() => console.log("ESP32 not reachable"));
+}
+
+function checkAlarm(){
+  if(!alarmTime) return;
+
+  const now = new Date();
+  const current =
+    now.getHours().toString().padStart(2,'0') + ":" +
+    now.getMinutes().toString().padStart(2,'0');
+
+  if(current === alarmTime && !triggered){
+    triggered = true;
+
+    const med = document.getElementById("medicine").value || "Medicine";
+
+    alert("Time to take: " + med);
+
+    triggerESP32();
+
+    document.getElementById("status").innerText =
+      "Taken: " + med;
+  }
+
+  if(triggered){
+    setTimeout(() => {
+      triggered = false;
+    }, 60000);
+  }
+}
+
+setInterval(checkAlarm, 10000);
+</script>
+
+</body>
+</html>
